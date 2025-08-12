@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function isMember(roomId) {
+      return request.auth != null &&
+             exists(/databases/$(db)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      match /rooms/{roomId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isMember(roomId);
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+
+      match /members/{uid} {
+        allow read: if isMember(roomId);
+        allow create: if request.auth != null && request.auth.uid == uid;   // self-join
+        allow delete: if request.auth != null &&
+          (request.auth.uid == uid ||
+           get(/databases/$(db)/documents/rooms/$(roomId)).data.ownerUid == request.auth.uid);
+      }
+
+      match /expenses/{doc} {
+        allow read, create: if isMember(roomId);
+        allow update, delete: if isMember(roomId);
+      }
+
+      match /budgets/{category} {
+        allow read, write: if isMember(roomId);
+      }
+    }
+  }
+}
